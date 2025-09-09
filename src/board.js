@@ -1,48 +1,10 @@
 import Konva from 'https://esm.sh/konva@9';
 import addGridGroup from './features/board/grid.js';
-
-const DEFAULT_CONFIG = {
-    viewport: {
-        /* stage will match the HTML viewport (container) */
-    },
-    world: {
-        width: 6000,
-        height: 6000
-    },
-    background: {
-        fill: '#D2D2D2'
-    },
-    grid: {
-        minorMin: 50,
-        minor: 100,
-        major: 5,
-        minorColor: '#ff0000',
-        majorColor: '#ff9955',
-        visible: true
-    },
-    zoom: {
-        hardMin: 0.10,
-        max: 5.0,
-        wheelSens: 580,
-        animMs: 160,
-        btnStepPct: 10,
-        btnMaxBelowMaxPct: 10
-    },
-    center: {
-        duration: 0.35,
-        easing: Konva.Easings.EaseInOut
-    },
-    pan: {
-        animMs: 220
-    }
-};
+import DEFAULT_CONFIG from './configuration/board/DEFAULT_CONFIG.js?d=2&ddd=1';
 
 const board = (() => {
 
-    let hovering = false;
-    let centerTween = null;
-
-    let config = {
+    const config = {
         world: {
             w: DEFAULT_CONFIG.world.width,
             h: DEFAULT_CONFIG.world.height
@@ -72,44 +34,52 @@ const board = (() => {
         }
     };
 
-    const clamp = (args) => Math.max(args.low, Math.min(args.high, args.value));
-
-    const clampPosForScale = (args) => {
-        let currWidth = config.world.w * args.scale,
-            currHeight = config.world.h * args.scale,
-            xLow = (currWidth > args.viewportWidth) ?
-            (args.viewportWidth - currWidth) :
-            (args.viewportWidth - currWidth) / 2,
-            xHigh = (currWidth > args.viewportWidth) ?
-            0 :
-            (args.viewportWidth - currWidth) / 2,
-            yLow = (currHeight > args.viewportHeight) ?
-            (args.viewportHeight - currHeight) :
-            (args.viewportHeight - currHeight) / 2,
-            yHigh = (currHeight > args.viewportHeight) ?
-            0 :
-            (args.viewportHeight - currHeight) / 2;
-
-        return {
-            x: clamp({
-                value: args.xValue,
-                low: xLow,
-                high: xHigh
-            }),
-            y: clamp({
-                value: args.yValue,
-                low: yLow,
-                high: yHigh
-            }),
-        };
+    const clamp = (args) => {
+        return Math.max(args.low, Math.min(args.high, args.value));
     };
 
-    const makeLayer = (props = {}) => {
-        if (!props.id) throw new Error('makeLayer: "id" is required');
-        return new Konva.Layer(props);
-    };
 
     const create = (kCanvas) => {
+        
+        let hovering = false,
+            centerTween = null;
+            
+        const makeLayer = (props = {}) => {
+            if (!props.id) throw new Error('makeLayer: "id" is required');
+            return new Konva.Layer(props);
+        };
+        
+
+        
+        const clampPosForScale = (args) => {
+            let currWidth = config.world.w * args.scale,
+                currHeight = config.world.h * args.scale,
+                xLow = (currWidth > args.viewportWidth) ?
+                (args.viewportWidth - currWidth) :
+                (args.viewportWidth - currWidth) / 2,
+                xHigh = (currWidth > args.viewportWidth) ?
+                0 :
+                (args.viewportWidth - currWidth) / 2,
+                yLow = (currHeight > args.viewportHeight) ?
+                (args.viewportHeight - currHeight) :
+                (args.viewportHeight - currHeight) / 2,
+                yHigh = (currHeight > args.viewportHeight) ?
+                0 :
+                (args.viewportHeight - currHeight) / 2;
+    
+            return {
+                x: clamp({
+                    value: args.xValue,
+                    low: xLow,
+                    high: xHigh
+                }),
+                y: clamp({
+                    value: args.yValue,
+                    low: yLow,
+                    high: yHigh
+                }),
+            };
+        };
 
         // Stage == HTML viewport (container) size
         const kCanvasContainer = (typeof kCanvas === 'string') ?
@@ -126,37 +96,88 @@ const board = (() => {
             height: kCanvasContainer.clientHeight,
         });
 
+        function placeLabelAt(x) {
+            pctLabel.x(Math.round(x));
+            pctLabel.y(SLIDER_Y - 22);
+            // center the text over the knob (needs to run after pctLabel.text updates)
+            pctLabel.offsetX(pctLabel.width() / 2);
+        }
+
+        // update label text and position in one go
+        function setPctLabelFromT(t) {
+            const pct = Math.round(Math.max(0, Math.min(1, t)) * 100);
+            pctLabel.text(`${pct}%`);
+            placeLabelAt(handle.x());
+        }
+
         // ----- Layers -----
         const world_layer = makeLayer({
             id: 'world_layer',
             name: 'world_layer'
         });
+        const lower_layer = makeLayer({
+            id: 'lower_layer',
+            name: 'lower_layer'
+        });
         const items_layer = makeLayer({
             id: 'items_layer',
             name: 'items_layer'
+        });
+        const upper_layer = makeLayer({
+            id: 'upper_layer',
+            name: 'upper_layer'
+        });
+        const top_layer = makeLayer({
+            id: 'top_layer',
+            name: 'top_layer'
+        });
+        const host_layer = makeLayer({
+            id: 'host_layer',
+            name: 'host_layer'
         });
         const overlay_layer = makeLayer({
             id: 'overlay_layer',
             name: 'overlay_layer'
         });
 
-
-        // ----- Groups that receive the "camera" -----
+        // ----- Groups -----
         const world_group = new Konva.Group({
             id: 'world_group',
             name: 'world_group'
         });
+        const lower_group = new Konva.Group({
+            id: 'lower_group',
+            name: 'lower_group'
+        });
         const items_group = new Konva.Group({
             id: 'items_group',
             name: 'items_group'
+        });
+        const upper_group = new Konva.Group({
+            id: 'upper_group',
+            name: 'upper_group'
+        });
+        const top_group = new Konva.Group({
+            id: 'top_group',
+            name: 'top_group'
+        });
+        const host_group = new Konva.Group({
+            id: 'host_group',
+            name: 'host_group'
         });
         const overlay_group = new Konva.Group({
             id: 'overlay_group',
             name: 'overlay_group'
         });
 
+        // ----- Add Groups to Layers -----
         world_layer.add(world_group);
+        lower_layer.add(lower_group);
         items_layer.add(items_group);
+        upper_layer.add(upper_group);
+        top_layer.add(top_group);
+        host_layer.add(host_group);
+        overlay_layer.add(overlay_group);
 
         // ----- Background rect (click+drag to pan) -----
         const world_rect = new Konva.Rect({
@@ -167,7 +188,6 @@ const board = (() => {
             fill: config.background.fill,
             listening: true
         });
-        world_group.add(world_rect);
 
         // ----- Grid (inside world so it pans) -----
         const grid_group = addGridGroup(world_group, {
@@ -178,6 +198,8 @@ const board = (() => {
             width: config.world.w,
             height: config.world.h,
         });
+
+        world_group.add(world_rect);
         grid_group.moveToTop();
 
         // ----- Example item: red box (lives in items layer, but follows camera) -----
@@ -191,57 +213,57 @@ const board = (() => {
         });
         items_group.add(redBox);
 
-        // Zoom In Button
-        const zoomInCircle = new Konva.Circle({
-            radius: 15,
-            x: 20,
-            y: 20,
-            fill: '#FFFFFF',
-            stroke: '#000000',
-            strokeWidth: 1,
-        });
-        const zoomInText = new Konva.Text({
-            text: '+',
-            fontSize: 24,
-            fontStyle: 'bold',
-            fill: '#000000',
-            align: 'center',
-            verticalAlign: 'middle',
-            width: 30,
-            height: 30,
-            x: 5,
-            y: 5,
-            listening: false, // ensures click is on circle
-        });
+        const zoomingGroup = (name, x, y) => {
+            return new Konva.Group({
+                x: x,
+                y: y,
+                name: name
+            });
+        };
+        const zoomingCircle = (name, x, y) => {
+            return new Konva.Circle({
+                radius: 10,
+                x: x,
+                y: y,
+                fill: '#000000',
+                stroke: '#FFFFFF',
+                strokeWidth: 1,
+                name: 'zoomin_circle',
+            });
+        };
+        const zoomingText = (name, x, y, operator) => {
+            return new Konva.Text({
+                name: 'zoomin_text',
+                text: operator,
+                fontSize: 24,
+                fontStyle: 'bold',
+                fill: '#FFFFFF',
+                align: 'center',
+                verticalAlign: 'middle',
+                width: 20,
+                height: 20,
+                x: x,
+                y: y,
+                offset: {
+                    x: 10,
+                    y: 10,
+                },
+                listening: false,
+            });
+        };
+        const zoomin_group = zoomingGroup('zoomin_group', 500, 500);
+        const zoomin_circle = zoomingCircle('zoomin_circle', 0, 0);
+        const zoomin_text = zoomingText('zoomin_text', 0, 0, '+');
+        const zoomout_group = zoomingGroup('zoomout_group', 400, 400);
+        const zoomout_circle = zoomingCircle('zoomout_circle', 0, 0);
+        const zoomout_text = zoomingText('zoomout_text', 0, 0, '-');
 
-        // Zoom Out Button
-        const zoomOutCircle = new Konva.Circle({
-            radius: 15,
-            x: 20,
-            y: 120,
-            fill: '#FFFFFF',
-            stroke: '#000000',
-            strokeWidth: 1,
-        });
-        const zoomOutText = new Konva.Text({
-            text: '-',
-            fontSize: 24,
-            fontStyle: 'bold',
-            fill: '#000000',
-            align: 'center',
-            verticalAlign: 'middle',
-            width: 30,
-            height: 30,
-            x: 5,
-            y: 105,
-            listening: false, // ensures click is on circle
-        });
-
-
-
-
-        overlay_group.add(zoomInCircle, zoomInText, zoomOutCircle, zoomOutText);
-        overlay_layer.add(overlay_group);
+        zoomin_group.add(zoomin_circle);
+        zoomin_group.add(zoomin_text);
+        overlay_group.add(zoomin_group);
+        zoomout_group.add(zoomout_circle);
+        zoomout_group.add(zoomout_text);
+        overlay_group.add(zoomout_group);
 
         // ------- Overlay: Slider (fixed to screen, independent of camera) -------
         const SLIDER_WIDTH = 200;
@@ -259,26 +281,58 @@ const board = (() => {
         // draw the track as two lines (red: left/filled; blue: right/remaining)
         const redLine = new Konva.Line({
             points: [TRACK_START, SLIDER_Y, TRACK_START, SLIDER_Y],
-            stroke: 'red',
-            strokeWidth: 2,
-            lineCap: 'round'
+            stroke: '#000000',
+            strokeWidth: 4,
+            lineCap: 'round',
         });
         const blueLine = new Konva.Line({
             points: [TRACK_START, SLIDER_Y, TRACK_END, SLIDER_Y],
-            stroke: 'blue',
-            strokeWidth: 2,
-            lineCap: 'round'
+            stroke: '#FFFFFF',
+            strokeWidth: 4,
+            lineCap: 'round',
         });
 
         const handle = new Konva.Circle({
             x: TRACK_START,
             y: SLIDER_Y,
             radius: HANDLE_RADIUS,
-            fill: '#fff',
-            stroke: '#666',
+            fill: '#000000',
+            stroke: '#FFFFFF',
             strokeWidth: 1,
-            draggable: true
+            draggable: true,
+            name: 'zoomin_handle',
         });
+
+        const pctLabel = new Konva.Text({
+            text: '',
+            x: TRACK_START, // temp; we’ll position it via helper
+            y: SLIDER_Y - 22, // ~16px above the track,
+            fontSize: 12,
+            fontStyle: 'bold',
+            fill: '#000000',
+            listening: false,
+            align: 'center',
+        });
+
+
+        const updateSliderLines = (x) => {
+            redLine.points([TRACK_START, SLIDER_Y, x, SLIDER_Y]);
+            blueLine.points([x, SLIDER_Y, TRACK_END, SLIDER_Y]);
+        };
+
+        // initial draw
+        updateSliderLines(handle.x());
+
+        slider_group.add(redLine, blueLine, handle, pctLabel);
+        overlay_group.add(slider_group);
+
+        overlay_layer.add(overlay_group);
+
+        stage.add(world_layer);
+        stage.add(items_layer); // items above world
+        stage.add(overlay_layer);
+        overlay_layer.moveToTop();
+
 
         // clamp dragging within [TRACK_START, TRACK_END] in slider_group space
         handle.dragBoundFunc((pos) => {
@@ -307,48 +361,15 @@ const board = (() => {
             return tr.point(localPt);
         };
 
-        const updateSliderLines = (x) => {
-            redLine.points([TRACK_START, SLIDER_Y, x, SLIDER_Y]);
-            blueLine.points([x, SLIDER_Y, TRACK_END, SLIDER_Y]);
-        };
-
         const updateSliderFromScale = () => {
             const t = tFromScale(camera.scale);
             const x = xFromT(t);
             handle.x(x);
             updateSliderLines(x);
-            pctLabel.text(`${Math.round(t * 100)}%`); // optional
+            setPctLabelFromT(t);
+            //pctLabel.text(`${Math.round(camera.scale* 100)}%`);
             overlay_layer.batchDraw();
         };
-        const pctLabel = new Konva.Text({
-            x: TRACK_END + 12,
-            y: SLIDER_Y - 8,
-            text: '',
-            fontSize: 12,
-            fill: '#333',
-            listening: false
-        });
-        slider_group.add(pctLabel)
-
-
-        // initial draw
-        updateSliderLines(handle.x());
-
-        slider_group.add(redLine, blueLine, handle);
-        overlay_group.add(slider_group);
-
-
-
-        overlay_layer.add(overlay_group);
-
-
-
-
-        // Add layers to stage (order defines z)
-        stage.add(world_layer);
-        stage.add(items_layer); // items above world
-        stage.add(overlay_layer);
-        overlay_layer.moveToTop();
 
         // ----- Camera state & helpers -----
         const camera = {
@@ -358,7 +379,6 @@ const board = (() => {
         };
 
         const applyCamera = () => {
-            //let clamped = clampPosForScale(stage.width(), stage.height(), camera.scale, camera.x, camera.y);
             let clamped = clampPosForScale({
                 viewportWidth: stage.width(),
                 viewportHeight: stage.height(),
@@ -366,10 +386,13 @@ const board = (() => {
                 xValue: camera.x,
                 yValue: camera.y
             });
+            
             camera.x = clamped.x;
             camera.y = clamped.y;
+            
             world_group.position(clamped);
             items_group.position(clamped);
+            
             world_group.scale({
                 x: camera.scale,
                 y: camera.scale
@@ -378,18 +401,20 @@ const board = (() => {
                 x: camera.scale,
                 y: camera.scale
             });
+            
             world_layer.batchDraw();
             items_layer.batchDraw();
             updateSliderFromScale();
         };
-
+        
+        //ZOOOOOOOOOOOOOOOOOOOOOOMMMMMMMMMMMMMMMMMMMMMMM events here..............................................................
+        
         const centerWorld = () => {
             camera.x = (stage.width() - config.world.w * camera.scale) / 2;
             camera.y = (stage.height() - config.world.h * camera.scale) / 2;
             applyCamera();
         };
-
-        // pick any Konva easing you like
+        
         const centerWorldAnimated = () => {
             let targetX = (stage.width() - config.world.w * camera.scale) / 2,
                 targetY = (stage.height() - config.world.h * camera.scale) / 2;
@@ -425,6 +450,12 @@ const board = (() => {
 
             centerTween.play();
         };
+        
+        //ZOOOOOOOOOOOOOOOOOOOOOOMMMMMMMMMMMMMMMMMMMMMMM events here..............................................................
+
+        
+
+
 
         // ----- Grid visibility helpers -----
         const setGridVisible = (visible) => {
@@ -622,7 +653,7 @@ const board = (() => {
         const ZOOM_STEP = 1.10; // 10%
 
         // --- helpers (put near your other slider/zoom helpers)
-        const clamp01 = v => Math.max(0, Math.min(1, v));
+        const clamp01 = v => Math.max(0, Math.min(1, v)); // DO I NEED THIS?????????
         const getScaleRange = () => {
             const min = fitMinScale(); // dynamic floor (fit-to-viewport)
             const max = config.zoom.max;
@@ -662,49 +693,26 @@ const board = (() => {
         };
         //const centerPt = () => ({ x: stage.width() / 2, y: stage.height() / 2 });
 
-        zoomInCircle.on('click tap', () => {
+
+
+
+        // map t <-> handle.x (track is [TRACK_START..TRACK_END] in local coords)
+        const xFromT = (t) => TRACK_START + clamp01(t) * (TRACK_END - TRACK_START);
+        const tFromX = (x) => clamp01((x - TRACK_START) / (TRACK_END - TRACK_START));
+
+        zoomin_circle.on('click tap', () => {
             const tNow = tFromScale(camera.scale);
             const tNext = nextBucketUp(tNow, 5); // 6% -> 10%
             const target = scaleFromT(tNext);
             zoomAtPoint(target, centerPt());
         });
 
-        zoomOutCircle.on('click tap', () => {
+        zoomout_circle.on('click tap', () => {
             const tNow = tFromScale(camera.scale);
             const tPrev = prevBucketDown(tNow, 5); // 6% -> 5%
             const target = scaleFromT(tPrev);
             zoomAtPoint(target, centerPt());
         });
-
-
-        // --- slider/scale mapping helpers ---
-        //const clamp01 = v => Math.max(0, Math.min(1, v));
-
-        // dynamic scale range: [fitMinScale(), config.zoom.max]
-        //const getScaleRange = () => {
-        //  const min = fitMinScale();           // current fit-to-viewport floor
-        //  const max = config.zoom.max;
-        //  return { min, max };
-        //};
-
-        // scale -> normalized slider t in [0..1]
-        //const tFromScale = (s) => {
-        //  const { min, max } = getScaleRange();
-        //  const span = Math.max(1e-6, max - min);
-        //  return clamp01((s - min) / span);
-        //};
-
-        // normalized t -> scale
-        //const scaleFromT = (t) => {
-        //  const { min, max } = getScaleRange();
-        //  return min + clamp01(t) * (max - min);
-        //};
-        //
-        // map t <-> handle.x (track is [TRACK_START..TRACK_END] in local coords)
-        const xFromT = (t) => TRACK_START + clamp01(t) * (TRACK_END - TRACK_START);
-        const tFromX = (x) => clamp01((x - TRACK_START) / (TRACK_END - TRACK_START));
-
-
 
 
         handle.on('dragmove', () => {
@@ -713,16 +721,24 @@ const board = (() => {
             const targetScale = scaleFromT(t);
             updateSliderLines(handle.x());
             pctLabel.text(`${Math.round(t * 100)}%`); // optional
-
+            //pctLabel.x(Math.round(x));
             // Zoom anchored at viewport center so it feels natural
             zoomAtPoint(targetScale, {
                 x: stage.width() / 2,
                 y: stage.height() / 2
             });
+
+
+            setPctLabelFromT(t);
+
+            overlay_layer.batchDraw();
         });
+        
+        
         handle.on('mousedown', () => {
             stage.container().style.cursor = 'ew-resize'
         });
+
         handle.on('dragend', () => {
             stage.container().style.cursor = ''
         });
@@ -735,6 +751,7 @@ const board = (() => {
         kCanvasContainer.addEventListener('pointerenter', () => {
             hovering = true;
         });
+
         kCanvasContainer.addEventListener('pointerleave', () => {
             hovering = false;
         });
